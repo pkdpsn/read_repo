@@ -1,472 +1,74 @@
-old env 
-========== GPU ==========
-index, name, driver_version, memory.total [MiB], memory.used [MiB], compute_cap
-0, Tesla T4, 580.178.04, 15360 MiB, 0 MiB, 7.5
-1, Tesla T4, 580.178.04, 15360 MiB, 0 MiB, 7.5
+Here is everything worth adding to your Qwen 27B / Inkling Mini prompt—**grounded in the organizers' LREC 2026 paper (`2026.lrec-1.423`) and official `train_t1.csv`**, not cherry-picked to `dev` noise.
 
-========== NVIDIA-SMI ==========
-Mon Nov  2 19:00:18 2026       
-+-----------------------------------------------------------------------------------------+
-| NVIDIA-SMI 580.178.04             Driver Version: 580.178.04     CUDA Version: 13.0     |
-+-----------------------------------------+------------------------+----------------------+
+---
 
-========== OS / GLIBC / PYTHON ==========
-PRETTY_NAME="Ubuntu 22.04.5 LTS"
-NAME="Ubuntu"
-ldd (Ubuntu GLIBC 2.35-0ubuntu3.8) 2.35
-Python 3.12.13
-/usr/bin/python3
+### Part A — All Candidate Rules to Add *(One by One!)*
 
-========== PYTORCH ==========
-Torch: 2.10.0+cu128
-CUDA build: 12.8
-CUDA available: True
-GPU count: 2
+| # | Rule | Exact Guidance | Source |
+| :--- | :--- | :--- | :--- |
+| **1** | **Plural → singular** | A plural group entails a single element (`"women"` → `"woman"` = `FORWARD_ENTAILMENT`; `"woman"` → `"women"` = `BACKWARD_ENTAILMENT`). | Paper Appendix A.1 (p. 5443) |
+| **2** | **Quantifiers (`everyone`/`someone`)** | `"someone"` is **more general** than `"everyone"` (`"everyone"` → `"someone"` = `FORWARD_ENTAILMENT`). | Paper Appendix A.1 (p. 5443) |
+| **3** | **Public figures / titles** | A named person vs. their role/title (`"Pope Francis"` → `"pope"`) is **`FORWARD_ENTAILMENT`**, **NOT** `EQUIVALENCE` (temporal title, not universally identical). | Paper Section 5.2 (p. 5438) |
+| **4** | **Two-sided lead prepositions** | When **both** phrases start with different prepositions (`in`/`on`/`at`/`of`/`over`/`along`/`for`), focus on the **core noun/event meaning** first. Only let prepositions flip the label if they truly change meaning (e.g., `before` vs `after`, `in` vs `out`, `above` vs `below`). | Paper Section 5.2 + `train` / error audit |
+| **5** | **One-sided preposition** | Dropping a single framing preposition (`"in the water"` → `"the water"`) keeps core meaning (`EQUIVALENCE` / `FORWARD`, not `NEGATIVE_OTHER`). | Paper Section 5.2 |
+| **6** | **Headline boilerplate & filler** | In news headlines and captions, ignore dropped boilerplate verbs/articles/punctuation (`"a"`, `"the"`, `"issued by"`, `"granting"`, `"that use"`) when judging `EQUIVALENCE`. | Shared-error audit (11/28 bucket!) |
+| **7** | **UK ↔ US spelling & everyday dialect** | Treat British/American spelling (`-ise`/`-ize`, `-our`/`-or`, `-re`/`-er`) and standard dialect equivalents as the **same word** (`EQUIVALENCE`). | General linguistic rule + `EQU→NEG` audit |
+| **8** | **Near-synonyms vs. `NEGATIVE_OTHER`** | Distinguish **true headline near-synonyms** (prefer `EQUIVALENCE` / `FORWARD` when the core event/object matches, e.g., `"rally"` / `"march"` in same class) from **merely similar/contrastive pairs** (different dates, numbers, locations, or opposing actions → `NEGATIVE_OTHER`). | Paper Section 5.2 + Table 1 |
+| **9** | **Numbers *(revised `rule 11`)* ** | **Same value** (e.g., `"$38b"` / `"$38 bn"`, `"1.1%"` / `"1.1 pct"`) → `EQUIVALENCE`. **Different percentages / decimal rates** (`0.56 pct` / `0.5 pct`, `12.1%` / `12.2%`) → `NEGATIVE_OTHER`. **Different compatible counts / money amounts** (`89 dead` → `22 dead`, `many items` → `one item`, larger → smaller) → **`FORWARD_ENTAILMENT`** (smaller → larger = `BACKWARD_ENTAILMENT`). | `train_t1.csv` (66 digit pairs) + Paper Table 1 & Sec 5.2 |
+| **10** | **World-knowledge / taxonomy** | Use common-sense subtypes/categories even when wording differs (e.g., `"German shepherd"` → `"dog"`, `"car bomb"` → `"bombing"`). | Paper Section 5.2 + Table 1 |
+| **11** | **Do NOT over-default to `NEGATIVE_OTHER`** | Only choose `NEGATIVE_OTHER` if there is **no** equivalence or directional containment (e.g., opposites, different dates/rates, weak/unrelated associations). Do **not** pick `NEGATIVE_OTHER` just because one side has a slightly different modifier, preposition, or word choice. | Paper Section 5.2 (defaulting to `Similar`) |
+| **12** | **Two-step check *(anti-direction-error)* ** | Explicitly ask internally: (1) *Does A entail B?* (yes/no) and (2) *Does B entail A?* (yes/no) — then map: `(yes, yes)→EQUIVALENCE`, `(yes, no)→FORWARD_ENTAILMENT`, `(no, yes)→BACKWARD_ENTAILMENT`, `(no, no)→NEGATIVE_OTHER`. | Direct DiCo-NLI definition (`SoftCons` boost!) |
 
-========== CUDA TOOLKIT ==========
-/usr/local/cuda/bin/nvcc
-Cuda compilation tools, release 12.8, V12.8.93
-Build cuda_12.8.r12.8/compiler.35583870_0
+*(Extra caution on **#8** and **#11**: remember paper Table 1 labels `"Brief Gaza truce"` / `"Temporary truce"` as `Similar` → `NEGATIVE_OTHER`, and `"February 25"` / `"April 21"` as `Similar` → `NEGATIVE_OTHER` — so keep `NEGATIVE_OTHER` examples of those exact types in your few-shot shots!)*
 
-========== INTERNET CONNECTIVITY ==========
-PyPI HTTP: 200
-HuggingFace HTTP: 200
+---
 
-========== DISK / SHM / CPU / RAM ==========
-Filesystem      Size  Used Avail Use% Mounted on
-/dev/loop2       20G   80K   20G   1% /kaggle/working
-overlay         8.0T  7.1T  967G  89% /
-shm              14G     0   14G   0% /dev/shm
-4
-               total        used        free      shared  buff/cache   available
-Mem:            31Gi       1.2Gi        24Gi       1.0Mi       5.6Gi        29Gi
-Swap:             0B          0B          0B
+### Part B — Ready-to-Paste Prompt Block
 
-========== ML LIBRARIES ==========
-torch: 2.10.0+cu128
-torchvision: 0.25.0+cu128
-torchaudio: 2.10.0+cu128
-transformers: 5.0.0
-vllm: NOT INSTALLED
-xformers: NOT INSTALLED
-flash-attn: NOT INSTALLED
-triton: 3.6.0
-bitsandbytes: NOT INSTALLED
-accelerate: 1.13.0
-tokenizers: 0.22.2
-safetensors: 0.7.0
+```text
+You classify ordered English phrase pairs (A, B) from news headlines and image captions into EXACTLY one label:
+- EQUIVALENCE
+- FORWARD_ENTAILMENT   (A entails / is more specific than B)
+- BACKWARD_ENTAILMENT  (B entails / is more specific than A)
+- NEGATIVE_OTHER       (opposite, unrelated, weak association, or merely similar without entailment)
 
-========== PIP CONFIG ==========
-pip 24.1.2 from /usr/local/lib/python3.12/dist-packages/pip (python 3.12)
-global.disable-pip-version-check='True'
-global.log='/var/log/pip.log'
-global.root-user-action='ignore'
-list.format='columns'
-accelerate                               1.13.0
-pytorch-ignite                           0.5.4
-pytorch-lightning                        2.6.5
-sentence-transformers                    5.4.1
-torch                                    2.10.0+cu128
-torchao                                  0.10.0
-torchaudio                               2.10.0+cu128
-torchcodec                               0.10.0+cu128
-torchdata                                0.11.0
-torchinfo                                1.8.0
-torchmetrics                             1.9.0
-torchsummary                             1.5.1
-torchtune                                0.6.1
-torchvision                              0.25.0+cu128
-transformers                             5.0.0
-triton                                   3.6.0
+Decision procedure:
+1. Check two directions separately: does A entail B? Does B entail A?
+   - (yes, yes) -> EQUIVALENCE
+   - (yes, no)  -> FORWARD_ENTAILMENT
+   - (no, yes)  -> BACKWARD_ENTAILMENT
+   - (no, no)   -> NEGATIVE_OTHER
 
+Specific rules (PhrasIS / DiCo-NLI guidelines):
+1. Prepositions: When BOTH A and B start with different prepositions (in, on, at, of, over, along, for), focus on the core phrase meaning; only treat prepositions as decisive when they change spatial/temporal meaning (before/after, in/out, above/below). Dropping a single framing preposition ("in the water" vs "the water") does not break equivalence/entailment.
+2. Boilerplate & spelling: Ignore articles (a/an/the), minor headline filler ("issued by", "granting", "that use"), punctuation, and UK/US spelling differences (-ise/-ize, -our/-or, -re/-er).
+3. Dialect & headline synonyms: Treat standard UK/US equivalents and tight headline synonyms as equivalent when the core referent/event is the same.
+4. Plural & quantifiers: A plural group entails a single member ("women" -> "woman" is FORWARD_ENTAILMENT). "everyone" -> "someone" is FORWARD_ENTAILMENT.
+5. Named figures & titles: A named person -> their title/role ("Pope Francis" -> "pope") is FORWARD_ENTAILMENT, NOT EQUIVALENCE.
+6. Numbers & quantities:
+   - Same value -> EQUIVALENCE (or directional if other words differ).
+   - Different percentages or decimal rates (e.g. "0.56 pct" vs "0.5 pct") -> NEGATIVE_OTHER.
+   - Different compatible counts or money amounts (e.g. "89 dead" -> "22 dead", "many items" -> "one item"): larger -> smaller is FORWARD_ENTAILMENT; smaller -> larger is BACKWARD_ENTAILMENT.
+7. Taxonomy & world knowledge: Use everyday category knowledge (e.g. breeds -> animal, subtypes -> types).
+8. Similar/contrastive without entailment -> NEGATIVE_OTHER (e.g. different dates like "February 25" vs "April 21", opposing actions, or weakly related verbs like "smiling" vs "are posing"). Do NOT default to NEGATIVE_OTHER just because of a minor preposition, spelling, or filler difference.
 
+Output ONLY strict JSON:
+{"a_to_b": true|false, "b_to_a": true|false, "reason": "<one short sentence>", "label": "EQUIVALENCE|FORWARD_ENTAILMENT|BACKWARD_ENTAILMENT|NEGATIVE_OTHER"}
+```
 
+*(Pair it with **8 balanced shots** — 2 per class, including: 1 mirrored `FORWARD`/`BACKWARD` pair, 1 numeric `larger→smaller`, 1 `Pope Francis→pope` style, 1 `two-sided preposition` `EQUIVALENCE`, 1 `date/rate` `NEGATIVE_OTHER`, and 1 `related/opposite` `NEGATIVE_OTHER` — all pulled strictly from `train_t1.csv` or textbook examples, never `dev`!)*
 
-new env 
-========== GPU ==========
-index, name, driver_version, memory.total [MiB], memory.used [MiB], compute_cap
-0, Tesla T4, 580.178.04, 15360 MiB, 0 MiB, 7.5
-1, Tesla T4, 580.178.04, 15360 MiB, 0 MiB, 7.5
+---
 
-========== NVIDIA-SMI ==========
-Mon Nov  2 18:59:20 2026       
-+-----------------------------------------------------------------------------------------+
-| NVIDIA-SMI 580.178.04             Driver Version: 580.178.04     CUDA Version: 13.0     |
-+-----------------------------------------+------------------------+----------------------+
+### Part C — Clean Way to Test (Avoid Overfitting `dev`!)
+Run **4 small ablations** on a fixed **`train_t1.csv` tuning slice** (say `300` rows *not* used as shots!)—keep `dev` untouched until the final check:
+1. **Baseline:** your current `g3` prompt.
+2. **`+ Rule 9` only:** fixed money/percentage/count rule.
+3. **`+ Rules 1–7`:** prepositions + boilerplate + UK/US + plural/quantifier + public figures (`Pope Francis`).
+4. **`+ Rules 8, 11, 12`:** explicit `(a_to_b, b_to_a)` two-step JSON output.
 
-========== OS / GLIBC / PYTHON ==========
-PRETTY_NAME="Ubuntu 24.04.1 LTS"
-NAME="Ubuntu"
-ldd (Ubuntu GLIBC 2.39-0ubuntu8.8) 2.39
-Python 3.13.15
-/usr/bin/python3
+Watch **4 numbers** per ablation: `wF1`, `HardCons`, `EQU` F1, and **`NEG` precision/recall** (if `NEG` recall crashes to catch `EQU`, back off rule #11!).
 
-========== PYTORCH ==========
-Torch: 2.11.0+cu128
-CUDA build: 12.8
-CUDA available: True
-GPU count: 2
+Also worth trying **one extra cheap trick at inference time** for Qwen/Inkling: run each test pair in **both directions** (`(A, B)` and `(B, A)`) and combine `a_to_b` / `b_to_a`? *(Check SemEval rule first: single-row inference means **no cross-row linking to the other row in the test file**—running a **single** row `(text1, text2)` and internally flipping `text1`/`text2` inside your own single-instance prompt/pipeline **uses only that one instance's two phrases**, which is completely independent of file order and other rows!)*
 
-========== CUDA TOOLKIT ==========
-/usr/local/cuda/bin/nvcc
-Cuda compilation tools, release 12.8, V12.8.93
-Build cuda_12.8.r12.8/compiler.35583870_0
-
-========== INTERNET CONNECTIVITY ==========
-PyPI HTTP: 200
-HuggingFace HTTP: 200
-
-========== DISK / SHM / CPU / RAM ==========
-Filesystem      Size  Used Avail Use% Mounted on
-/dev/loop2       20G  144K   20G   1% /kaggle/working
-overlay         8.0T  7.1T  967G  89% /
-shm              14G     0   14G   0% /dev/shm
-4
-               total        used        free      shared  buff/cache   available
-Mem:            31Gi       1.4Gi        24Gi       1.3Mi       5.7Gi        29Gi
-Swap:             0B          0B          0B
-
-========== ML LIBRARIES ==========
-torch: 2.11.0+cu128
-torchvision: 0.26.0+cu128
-torchaudio: 2.11.0+cu128
-transformers: 5.16.1
-vllm: NOT INSTALLED
-xformers: NOT INSTALLED
-flash-attn: NOT INSTALLED
-triton: 3.6.0
-bitsandbytes: NOT INSTALLED
-accelerate: 1.14.0
-tokenizers: 0.23.1
-safetensors: 0.8.0
-
-========== PIP CONFIG ==========
-pip 24.1.2 from /usr/local/lib/python3.13/dist-packages/pip (python 3.13)
-global.disable-pip-version-check='True'
-global.log='/var/log/pip.log'
-global.root-user-action='ignore'
-list.format='columns'
-accelerate                            1.14.0
-pytorch-ignite                        0.5.5
-pytorch-lightning                     2.6.6
-sentence-transformers                 5.7.0
-torch                                 2.11.0+cu128
-torchao                               0.10.0
-torchaudio                            2.11.0+cu128
-torchcodec                            0.11.0+cu128
-torchdata                             0.11.0
-torchinfo                             1.8.0
-torchmetrics                          1.9.0
-torchsummary                          1.5.1
-torchtune                             0.6.1
-torchvision                           0.26.0+cu128
-transformers                          5.16.1
-triton                                3.6.0
-
-
-
-
-
-========== GPU ==========
-index, name, driver_version, memory.total [MiB], memory.used [MiB], compute_cap
-0, NVIDIA L4, 580.178.04, 23034 MiB, 0 MiB, 8.9
-1, NVIDIA L4, 580.178.04, 23034 MiB, 0 MiB, 8.9
-2, NVIDIA L4, 580.178.04, 23034 MiB, 0 MiB, 8.9
-3, NVIDIA L4, 580.178.04, 23034 MiB, 0 MiB, 8.9
-
-========== NVIDIA-SMI ==========
-Mon Nov  2 19:20:42 2026       
-+-----------------------------------------------------------------------------------------+
-| NVIDIA-SMI 580.178.04             Driver Version: 580.178.04     CUDA Version: 13.0     |
-+-----------------------------------------+------------------------+----------------------+
-
-========== OS / GLIBC / PYTHON ==========
-PRETTY_NAME="Ubuntu 22.04.5 LTS"
-NAME="Ubuntu"
-ldd (Ubuntu GLIBC 2.35-0ubuntu3.8) 2.35
-Python 3.12.13
-/usr/bin/python3
-
-========== PYTORCH ==========
-Torch: 2.10.0+cu128
-CUDA build: 12.8
-CUDA available: True
-GPU count: 4
-
-========== CUDA TOOLKIT ==========
-/usr/local/cuda/bin/nvcc
-Cuda compilation tools, release 12.8, V12.8.93
-Build cuda_12.8.r12.8/compiler.35583870_0
-
-========== INTERNET CONNECTIVITY ==========
-PyPI HTTP: 000
-HuggingFace HTTP: 000
-
-========== DISK / SHM / CPU / RAM ==========
-Filesystem      Size  Used Avail Use% Mounted on
-/dev/loop2       20G  136K   20G   1% /kaggle/working
-overlay         8.0T  7.1T  967G  89% /
-shm              86G     0   86G   0% /dev/shm
-46
-               total        used        free      shared  buff/cache   available
-Mem:           188Gi       1.7Gi       181Gi       1.0Mi       5.7Gi       185Gi
-Swap:             0B          0B          0B
-
-========== ML LIBRARIES ==========
-torch: 2.10.0+cu128
-torchvision: 0.25.0+cu128
-torchaudio: 2.10.0+cu128
-transformers: 5.0.0
-vllm: NOT INSTALLED
-xformers: NOT INSTALLED
-flash-attn: NOT INSTALLED
-triton: 3.6.0
-bitsandbytes: NOT INSTALLED
-accelerate: 1.13.0
-tokenizers: 0.22.2
-safetensors: 0.7.0
-
-========== PIP CONFIG ==========
-pip 24.1.2 from /usr/local/lib/python3.12/dist-packages/pip (python 3.12)
-global.disable-pip-version-check='True'
-global.log='/var/log/pip.log'
-global.root-user-action='ignore'
-list.format='columns'
-accelerate                               1.13.0
-pytorch-ignite                           0.5.4
-pytorch-lightning                        2.6.5
-sentence-transformers                    5.4.1
-torch                                    2.10.0+cu128
-torchao                                  0.10.0
-torchaudio                               2.10.0+cu128
-torchcodec                               0.10.0+cu128
-torchdata                                0.11.0
-torchinfo                                1.8.0
-torchmetrics                             1.9.0
-torchsummary                             1.5.1
-torchtune                                0.6.1
-torchvision                              0.25.0+cu128
-transformers                             5.0.0
-triton                                   3.6.0
-
-
-/tmp/vllm-venv/bin/python -m pip install wrapt
-
-
-==> driver 580.178.04 ok; offline install from /kaggle/input/datasets/pranjalb21/run-vllm/wheelhouse-vllm0.25.1-py312/wheelhouse-vllm0.25.1-py312
-
-==> verifying (fp16 matmul on every GPU)
-vllm 0.25.1 | torch 2.11.0+cu130 | cuda 13.0
-0 Tesla T4 (7, 5) matmul finite: True
-1 Tesla T4 (7, 5) matmul finite: True
-warning: The `--system` flag has no effect, `uv venv` always ignores virtual environments when finding a Python interpreter; did you mean `--no-managed-python`?
-Using CPython 3.12.13 interpreter at: /usr/bin/python3
-Creating virtual environment at: /tmp/vllm-venv
-Activate with: source /tmp/vllm-venv/bin/activate
-Using Python 3.12.13 environment at: /tmp/vllm-venv
-Resolved 197 packages in 47ms
-Prepared 197 packages in 2m 46s
-Installed 197 packages in 806ms
- + agent-detector==2.0.0
- + aiohappyeyeballs==2.7.1
- + aiohttp==3.14.5
- + aiosignal==1.4.0
- + annotated-doc==0.0.5
- + annotated-types==0.8.0
- + anthropic==2.3.0
- + anyio==4.15.1
- + apache-tvm-ffi==0.1.9
- + astor==0.8.1
- + attrs==26.1.0
- + blake3==1.0.11
- + cachetools==7.2.8
- + cbor2==6.1.5
- + certifi==2026.10.23
- + cffi==2.1.1
- + charset-normalizer==3.5.2
- + click==8.5.0
- + cloudpickle==3.1.2
- + compressed-tensors==0.17.0
- + cryptography==50.0.2
- + cuda-bindings==13.4.4
- + cuda-core==1.2.2
- + cuda-pathfinder==1.8.5
- + cuda-python==13.4.4
- + cuda-tile==1.3.0
- + cuda-toolkit==13.0.2
- + depyf==0.20.0
- + detect-installer==0.2.1
- + dill==0.4.1
- + diskcache==5.6.3
- + dnspython==2.9.1
- + docstring-parser==0.18.0
- + einops==0.8.2
- + email-validator==2.3.0
- + fastapi==0.136.3
- + fastapi-cli==0.0.32
- + fastapi-cloud-cli==0.26.0
- + fastar==0.12.0
- + fastsafetensors==0.5.0
- + filelock==4.2.6
- + flashinfer-cubin==0.6.13
- + flashinfer-python==0.6.13
- + frozenlist==1.8.0
- + fsspec==2026.9.0
- + googleapis-common-protos==1.76.0
- + grpcio==1.85.1
- + h11==0.16.0
- + hf-xet==1.8.0
- + httpcore==1.0.9
- + httpcore2==2.16.0
- + httptools==0.9.0
- + httpx==0.28.1
- + httpx2==2.16.0
- + huggingface-hub==1.33.0
- + humming-kernels==0.1.10
- + idna==3.20
- + ijson==3.6.0
- + interegular==0.3.3
- + jinja2==3.1.6
- + jiter==0.18.0
- + jmespath==1.1.0
- + jsonschema==4.26.0
- + jsonschema-specifications==2025.9.1
- + lark==1.2.2
- + llguidance==1.6.1
- + llvmlite==0.47.0
- + lm-format-enforcer==0.11.3
- + loguru==0.7.3
- + markdown-it-py==4.2.0
- + markupsafe==3.0.4
- + mcp==2.3.0
- + mcp-types==2.3.0
- + mdurl==0.1.2
- + mistral-common==1.13.0
- + ml-dtypes==0.6.0
- + model-hosting-container-standards==0.1.16
- + mpmath==1.3.0
- + msgspec==0.22.0
- + multidict==7.2.1
- + networkx==3.7
- + ninja==1.13.2
- + numba==0.65.0
- + numpy==2.3.5
- + nvidia-cublas==13.1.0.3
- + nvidia-cuda-cccl==13.3.4.3.1
- + nvidia-cuda-crt==13.4.92
- + nvidia-cuda-cupti==13.0.85
- + nvidia-cuda-nvcc==13.2.86
- + nvidia-cuda-nvrtc==13.0.88
- + nvidia-cuda-runtime==13.0.96
- + nvidia-cuda-tileiras==13.2.86
- + nvidia-cudnn-cu13==9.19.0.56
- + nvidia-cudnn-frontend==1.28.0
- + nvidia-cufft==12.0.0.61
- + nvidia-cufile==1.15.1.6
- + nvidia-curand==10.4.0.35
- + nvidia-cusolver==12.0.4.66
- + nvidia-cusparse==12.6.3.3
- + nvidia-cusparselt-cu13==0.8.0
- + nvidia-cutlass-dsl==4.5.2
- + nvidia-cutlass-dsl-libs-base==4.5.2
- + nvidia-cutlass-dsl-libs-cu13==4.5.2
- + nvidia-ml-py==13.615.71
- + nvidia-nccl-cu13==2.28.9
- + nvidia-nvjitlink==13.0.88
- + nvidia-nvshmem-cu13==3.4.5
- + nvidia-nvtx==13.0.85
- + nvidia-nvvm==13.2.86
- + nvtx==0.2.15
- + openai==3.42.0
- + openai-harmony==0.0.8
- + opencv-python-headless==5.0.0.93
- + opentelemetry-api==1.45.2
- + opentelemetry-exporter-http-transport==0.66b2
- + opentelemetry-exporter-otlp==1.45.2
- + opentelemetry-exporter-otlp-common==0.66b2
- + opentelemetry-exporter-otlp-proto-common==1.45.2
- + opentelemetry-exporter-otlp-proto-grpc==1.45.2
- + opentelemetry-exporter-otlp-proto-http==1.45.2
- + opentelemetry-proto==1.45.2
- + opentelemetry-sdk==1.45.2
- + opentelemetry-semantic-conventions==0.66b2
- + opentelemetry-semantic-conventions-ai==0.5.1
- + outlines-core==0.2.14
- + packaging==26.3
- + partial-json-parser==0.2.1.1.post7
- + pillow==13.0.0
- + prometheus-client==0.26.0
- + prometheus-fastapi-instrumentator==8.1.0
- + propcache==0.5.4
- + protobuf==7.36.2
- + psutil==7.2.2
- + py-cpuinfo==9.0.0
- + pybase64==1.5.1
- + pycountry==26.2.16
- + pycparser==3.12
- + pydantic==2.14.2
- + pydantic-core==2.50.2
- + pydantic-extra-types==2.11.1
- + pydantic-settings==2.16.2
- + pyelftools==0.33
- + pygments==2.21.0
- + pyjwt==2.15.1
- + pynvvideocodec==2.0.4
- + python-dotenv==1.2.4
- + python-json-logger==4.2.0
- + python-multipart==0.0.33
- + pyyaml==6.0.3
- + pyzmq==27.2.0
- + quack-kernels==0.5.0
- + referencing==0.37.0
- + regex==2026.9.29
- + requests==2.34.2
- + rich==15.0.0
- + rich-toolkit==0.20.6
- + rignore==0.8.1
- + rpds-py==2026.9.1
- + safetensors==0.8.0
- + sentencepiece==0.2.2
- + sentry-sdk==2.73.0
- + setproctitle==1.3.8
- + setuptools==80.10.2
- + shellingham==1.5.4
- + six==1.17.0
- + sniffio==1.3.1
- + sse-starlette==3.6.0
- + starlette==1.10.0
- + supervisor==4.3.0
- + sympy==1.14.0
- + tabulate==0.10.0
- + tiktoken==0.14.0
- + tilelang==0.1.9
- + tokenizers==0.22.2
- + tokenspeed-mla==0.1.2
- + tokenspeed-triton==3.9.10.post20261028
- + torch==2.11.0
- + torch-c-dlpack-ext==0.1.5
- + torchaudio==2.11.0
- + torchcodec==0.17.0
- + torchvision==0.26.0
- + tqdm==4.70.1
- + transformers==5.13.1
- + triton==3.6.0
- + truststore==0.10.5
- + typer==0.27.3
- + typing-extensions==4.16.0
- + typing-inspection==0.4.4
- + urllib3==2.8.0
- + uvicorn==0.54.0
- + uvloop==0.23.0
- + vllm==0.25.1
- + watchfiles==1.3.0
- + websockets==17.4
- + xgrammar==0.2.3
- + yarl==1.25.1
- + z3-solver==4.15.4.0
-Using Python 3.12.13 environment at: /tmp/vllm-venv
-Checked 197 packages in 6ms
-Found 1 incompatibility
-The package `vllm` requires `llguidance>=1.7.0,<1.8.0 ; platform_machine == 'aarch64' or platform_machine == 'arm64' or platform_machine == 'ppc64le' or platform_machine == 'x86_64'`, but `1.6.1` is installed
-Error in sitecustomize; set PYTHONVERBOSE for traceback:
-ModuleNotFoundError: No module named 'wrapt'
+Want me to pick the **exact 8 balanced few-shot examples strictly from `train_t1.csv`** (excluding your tuning slice) to drop straight into that prompt?
